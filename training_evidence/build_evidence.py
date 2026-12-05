@@ -31,6 +31,7 @@ from agent.model import Policy, param_count  # noqa: E402
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.figure import Figure  # noqa: E402
 
 # ------------------------------------------------------------------ helpers
 BLUE, ORANGE, AQUA = "#257de0", "#f47230", "#00b894"
@@ -61,14 +62,16 @@ plt.rcParams.update(
 
 
 def sha256(path: Path) -> str:
+    """SHA-256 of a file, read in 1 MiB blocks."""
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with path.open("rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
 
 
 def file_entry(rel: str) -> dict:
+    """Manifest row for a repo file: size, modification time and hash."""
     p = ROOT / rel
     st = p.stat()
     return {
@@ -79,13 +82,14 @@ def file_entry(rel: str) -> dict:
     }
 
 
-def load_sd(rel: str):
+def load_sd(rel: str) -> tuple[dict[str, torch.Tensor], dict]:
     """(state dict, meta) of a repo checkpoint, via the safe weights-only loader."""
     ck = load_checkpoint(ROOT / rel)
     return ck["model"], ck.get("meta", {})
 
 
-def flat(sd, keys):
+def flat(sd: dict[str, torch.Tensor], keys: list[str]) -> torch.Tensor:
+    """The given state-dict tensors as one flat float vector."""
     return torch.cat([sd[k].flatten().float() for k in keys])
 
 
@@ -94,7 +98,8 @@ def wilson(p: float, n: int) -> tuple[float, float]:
     return common_wilson(round(p * n), n)
 
 
-def finish(fig, name: str, caption: str):
+def finish(fig: Figure, name: str, caption: str) -> None:
+    """Add the caption, save the chart and close the figure."""
     import textwrap
 
     fig.text(
@@ -142,7 +147,7 @@ def main() -> None:
         checkpoints.append(e)
     KEYS = sorted(sds["checkpoints/bc/final.pt"])
 
-    def same(a, b):
+    def same(a: str, b: str) -> bool:
         return all(torch.equal(sds[a][k], sds[b][k]) for k in KEYS)
 
     for e in checkpoints:
@@ -244,14 +249,14 @@ def main() -> None:
         "| File | Bytes | Modified (local) | SHA-256 (first 16 hex; full value in manifest.json) |",
         "|---|---:|---|---|",
     ]
-    for e in [ds, *checkpoints, *logs]:
-        rows.append(
-            f"| `{e['path']}` | {e['size_bytes']:,} | {e['mtime'][:19].replace('T', ' ')} | `{e['sha256'][:16]}` |"
-        )
+    rows.extend(
+        f"| `{e['path']}` | {e['size_bytes']:,} | {e['mtime'][:19].replace('T', ' ')} | `{e['sha256'][:16]}` |"
+        for e in [ds, *checkpoints, *logs]
+    )
     (OUT / "manifest_table.md").write_text("\n".join(rows) + "\n")
 
     # ------------------------------------------------------------------ charts
-    with open(ROOT / "runs/metrics.jsonl") as f:
+    with (ROOT / "runs/metrics.jsonl").open() as f:
         M = [json.loads(line) for line in f]
     FE = json.loads((ROOT / "runs/final_eval.json").read_text())
     bc_rows = [r for r in M if r["phase"] == "bc"]

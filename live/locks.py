@@ -10,9 +10,9 @@ def pid_alive(pidfile: Path) -> bool:
     """True if `pidfile` names a running process."""
     try:
         os.kill(int(pidfile.read_text()), 0)  # signal 0 only checks that the process exists
-        return True
     except (OSError, ValueError):
         return False
+    return True
 
 
 def held_by_me(pidfile: Path) -> bool:
@@ -37,13 +37,14 @@ def acquire_pidfile(path: Path) -> bool:
         for _ in range(2):
             try:
                 os.link(tmp, path)
-                return True
             except FileExistsError:
                 if held_by_me(path):
                     return True  # the dashboard wrote our pid when it started us
                 if pid_alive(path):
                     return False
                 path.unlink(missing_ok=True)  # stale: its process is gone
+            else:
+                return True
         return False
     finally:
         tmp.unlink(missing_ok=True)

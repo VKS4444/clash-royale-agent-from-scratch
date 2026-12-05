@@ -20,7 +20,8 @@ from live.obs_builder import CARD_IDS
 from live.perception import TEMPLATES
 
 
-def main():
+def main() -> None:
+    """Capture hand-card templates from the device for the given deck."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--deck", default="knight,archers,giant,fireball,musketeer,mini-pekka,baby-dragon,arrows")
     ap.add_argument("--serial")

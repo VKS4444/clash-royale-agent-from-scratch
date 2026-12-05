@@ -21,7 +21,8 @@ def test_python_mask_matches_server_mask():
                 towers_down += int((obs[i, 384 + 7 : 384 + 9] == 0).any())
             # teacher-free: random play so enemy towers sometimes fall
             obs, mask, *_ = env.step(random_masked_actions(mask, rng))
-    assert checked > 10000 and towers_down > 100
+    assert checked > 10000
+    assert towers_down > 100
 
 
 def test_deck_tracker_cycle():

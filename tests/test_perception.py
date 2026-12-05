@@ -56,7 +56,8 @@ def test_hand_matcher_with_synthetic_templates(tmp_path, monkeypatch):
 
     hm = HandMatcher(deck=["knight"], threshold=0.5)
     card, score = hm.match(crop)
-    assert card == "knight" and score > 0.5
+    assert card == "knight"
+    assert score > 0.5
     assert hm.match(np.zeros((0, 0, 3), np.uint8)) == (None, 0.0)
 
 
@@ -87,4 +88,5 @@ def test_tower_bar_hp_screen_state_and_draw_perception():
         "cal": CAL,
     }
     vis = draw_perception(img, p, fps=30.0)
-    assert vis.shape == img.shape and vis.any()
+    assert vis.shape == img.shape
+    assert vis.any()

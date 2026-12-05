@@ -29,9 +29,11 @@ def main(ckpt: str = "checkpoints/ppo/final.pt", n: int = 1000, out: str = "late
     try:
         json_out_name(out)
     except argparse.ArgumentTypeError as e:
-        raise ValueError(f"out {e}") from e
+        msg = f"out {e}"
+        raise ValueError(msg) from e
     if n < 1:
-        raise ValueError(f"n must be >= 1, got {n}")
+        msg = f"n must be >= 1, got {n}"
+        raise ValueError(msg)
     torch.set_num_threads(1)
     policy, _ = load_policy(ckpt, dev=torch.device("cpu"))
     obs = torch.zeros(1, OBS_DIM)

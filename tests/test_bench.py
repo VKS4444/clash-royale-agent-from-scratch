@@ -13,7 +13,8 @@ def test_latency_benchmark_writes_report(tmp_path, monkeypatch):
     monkeypatch.setattr(bench_latency, "RUNS", tmp_path)
     bench_latency.main(n=20, out="latency_test.json")
     out = json.loads((tmp_path / "latency_test.json").read_text())
-    assert out["decisions"] == 20 and out["threads"] == 1
+    assert out["decisions"] == 20
+    assert out["threads"] == 1
     assert out["measures"].startswith("model inference only")
     assert 0 < out["ms_p50"] <= out["ms_p95"] < 100
 
@@ -32,5 +33,6 @@ def test_committed_latency_reports_name_their_hardware(path):
     from agent.common import ROOT
 
     report = json.loads((ROOT / path).read_text())
-    assert report["threads"] == 1 and report["decisions"] >= 1000
+    assert report["threads"] == 1
+    assert report["decisions"] >= 1000
     assert report["machine"]  # the README quotes these numbers with the hardware they came from

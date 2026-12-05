@@ -70,7 +70,8 @@ def read_elixir(img: np.ndarray, cal: Calibration, n: int = 200, hsv: np.ndarray
 class HandMatcher:
     """Identify hand cards by template-matching slot crops against templates/hand/<card_id>/*.png."""
 
-    def __init__(self, deck: list[str] | None = None, threshold: float = 0.55):
+    def __init__(self, deck: list[str] | None = None, threshold: float = 0.55) -> None:
+        """Load the hand templates (only the deck's cards, if a deck is given)."""
         self.threshold = threshold
         self.templates: list[tuple[str, np.ndarray]] = []
         if TEMPLATES.exists():
@@ -82,7 +83,7 @@ class HandMatcher:
                             self.templates.append((d.name, self._prep(img)))
 
     @staticmethod
-    def _prep(crop):
+    def _prep(crop: np.ndarray) -> np.ndarray:
         c = cv2.resize(crop, TPL_SIZE, interpolation=cv2.INTER_AREA)
         return cv2.GaussianBlur(c, (3, 3), 0).astype(np.float32)
 
@@ -108,7 +109,8 @@ TOWER_BAR = {"enemy": (-0.80, 1.56, -3.44, -2.92), "my": (-0.78, 1.52, -0.39, 0.
 def tower_bar_hp(img: np.ndarray, cal: Calibration, side: str, k: int) -> float | None:
     """Rough HP fraction of princess tower k (0 = left, 1 = right) from its coloured bar.
     Returns None when no clean, left-anchored bar is visible (covered by a dialog, or gone).
-    King towers return None: their bar is hidden at full HP and its position is not measured yet."""
+    King towers return None: their bar is hidden at full HP and its position is not measured yet.
+    """
     if k == 2:
         return None
     x, y = TOWER_POS[side][k]
@@ -132,7 +134,8 @@ def tower_bar_hp(img: np.ndarray, cal: Calibration, side: str, k: int) -> float 
 
 def tower_roof(img: np.ndarray, cal: Calibration, side: str, k: int) -> float:
     """Fraction of roof-coloured pixels (blue for us, red for the enemy) around tower k.
-    Measured on real frames: about 0.16-0.20 (ours) / 0.10 (enemy) when standing, 0.0 for rubble."""
+    Measured on real frames: about 0.16-0.20 (ours) / 0.10 (enemy) when standing, 0.0 for rubble.
+    """
     x, y = TOWER_POS[side][k]
     (x0, y0), (x1, y1) = cal.tile_to_px(x - 1.3, y - 2.4), cal.tile_to_px(x + 1.3, y + 0.3)
     roi = img[max(0, int(y0)) : int(y1), max(0, int(x0)) : int(x1)]
@@ -152,9 +155,11 @@ def tower_roof(img: np.ndarray, cal: Calibration, side: str, k: int) -> float:
 class Perceiver:
     """Turn a captured frame into the perceived game state (elixir, hand, towers, units).
 
-    Stateful across frames: it tracks the deck cycle and remembers destroyed towers."""
+    Stateful across frames: it tracks the deck cycle and remembers destroyed towers.
+    """
 
-    def __init__(self, cal: Calibration, deck: list[str]):
+    def __init__(self, cal: Calibration, deck: list[str]) -> None:
+        """Perceive screens with this calibration, tracking the given deck."""
         self.cal = cal
         self.deck = list(deck)
         self.hand = HandMatcher(self.deck)
@@ -289,12 +294,18 @@ def draw_perception(img: np.ndarray, p: dict, fps: float | None = None) -> np.nd
 
 
 # ------------------------------------------------------------------ which screen is this?
-def screen_state(img: np.ndarray, cal: Calibration, dialog_roi=None, hsv: np.ndarray | None = None) -> dict:
+def screen_state(
+    img: np.ndarray,
+    cal: Calibration,
+    dialog_roi: tuple[float, float, float, float] | None = None,
+    hsv: np.ndarray | None = None,
+) -> dict:
     """Cheap colour checks, valid at any capture resolution (`cal` must match `img`).
       arena  : the river is visible where the calibration says it is -> we are on the battle screen
       hud    : the elixir bar (purple fill or its dark-blue track) is visible -> cards can be played
       dialog : a white tutorial speech bubble covers the lower arena (only meaningful when arena)
-    The agent only acts when arena and hud are both true, so it can never tap in menus."""
+    The agent only acts when arena and hud are both true, so it can never tap in menus.
+    """
     hsv = to_hsv(img) if hsv is None else hsv
     h, w = img.shape[:2]
     pts = [cal.tile_to_px(x, RIVER_ROW) for x in np.linspace(5.2, 12.8, 40)]
@@ -332,7 +343,8 @@ def screen_state(img: np.ndarray, cal: Calibration, dialog_roi=None, hsv: np.nda
 def detect_badges(img: np.ndarray, cal: Calibration, hsv: np.ndarray | None = None) -> list[dict]:
     """Find troops without a trained detector: every troop carries a small level badge, crimson for
     the enemy and blue for us. Returns unit dicts (card type is unknown, so a
-    generic ground troop is reported). Coarse on purpose: it gives the policy positions to react to."""
+    generic ground troop is reported). Coarse on purpose: it gives the policy positions to react to.
+    """
     h, w = img.shape[:2]
     hsv = to_hsv(img) if hsv is None else hsv
     hh, ss, vv = hsv[..., 0], hsv[..., 1], hsv[..., 2]

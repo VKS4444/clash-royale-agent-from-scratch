@@ -1,6 +1,7 @@
 """Measure end-to-end visual latency: issue a screen change over adb (open/close the
 notification shade) and time until the captured frame reflects it. Includes the adb
-command, device render, encode/transfer and decode. Also reports stream fps during motion."""
+command, device render, encode/transfer and decode. Also reports stream fps during motion.
+"""
 
 import argparse
 import subprocess
@@ -52,7 +53,8 @@ def main() -> None:
             sh.kill()
             sh.wait(timeout=5)
     if not res:
-        raise SystemExit("no screen change detected; is the device unlocked?")
+        msg = "no screen change detected; is the device unlocked?"
+        raise SystemExit(msg)
     print(
         f"capture={cap.name}: change-to-frame latency median {np.median(res):.0f} ms "
         f"(min {min(res):.0f}, max {max(res):.0f}, n={len(res)})"

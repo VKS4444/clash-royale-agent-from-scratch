@@ -1,5 +1,6 @@
 """Hardening: argument and config validation, untrusted-file handling, the launcher's safety rules
-and the local video server. None of these need a phone or the simulator."""
+and the local video server. None of these need a phone or the simulator.
+"""
 
 from __future__ import annotations
 
@@ -16,8 +17,7 @@ import pytest
 import torch
 from streamlit.testing.v1 import AppTest
 
-import agent.common as common
-from agent import train_ppo
+from agent import common, train_ppo
 from agent.common import CheckpointError, load_checkpoint, validate_config
 from dashboard import data
 from live import device, launcher, locks, play, stream
@@ -136,7 +136,8 @@ def test_simulator_setup_refuses_unpinned_sources(args, message):
     url = args[0] or "https://github.com/Tamoura/clash-royale-clone.git"
     cmd = ["bash", str(REPO / "scripts" / "setup_sim.sh"), url, *args[1:]]
     out = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
-    assert out.returncode == 1 and message in out.stderr
+    assert out.returncode == 1
+    assert message in out.stderr
 
 
 # --------------------------------------------------------------------------- dashboard inputs
@@ -168,7 +169,9 @@ def test_jsonl_reader_reads_only_a_bounded_tail(tmp_path, monkeypatch):
     monkeypatch.setattr(data, "MAX_JSONL_BYTES", 400)
     monkeypatch.setattr(data, "MAX_LINE_BYTES", 100)
     rows = data.read_jsonl(p)
-    assert rows and rows[-1] == {"i": 999} and all("x" not in r for r in rows)
+    assert rows
+    assert rows[-1] == {"i": 999}
+    assert all("x" not in r for r in rows)
     assert len(rows) < 50
 
 
@@ -188,7 +191,8 @@ def test_start_match_is_refused_while_a_launcher_runs(tmp_path, monkeypatch):
     monkeypatch.setenv(data.CONTROLS_ENV, "1")
 
     def no_spawn(*a, **k):
-        raise AssertionError("a second launcher must not be started")
+        msg = "a second launcher must not be started"
+        raise AssertionError(msg)
 
     monkeypatch.setattr(subprocess, "Popen", no_spawn)
     at = AppTest.from_file(APP, default_timeout=60).run()
@@ -201,7 +205,8 @@ def test_live_updates_can_be_paused():
     at = AppTest.from_file(APP, default_timeout=60).run()
     toggle = next(t for t in at.toggle if t.label == "Pause live updates")
     toggle.set_value(True).run()
-    assert not at.exception and at.toggle[0].value is True
+    assert not at.exception
+    assert at.toggle[0].value is True
 
 
 # --------------------------------------------------------------------------- phone access
@@ -326,7 +331,8 @@ def test_training_banner_allows_battle_a_bounded_number_of_times(make_launcher):
     lnch = make_launcher({"home_nav", "training_banner"})
     img = np.zeros((2460, 1080, 3), np.uint8)
     codes = [lnch.step(img) for _ in range(launcher.MAX_BATTLE_PRESSES + 1)]
-    assert _battle_tapped(lnch) and codes[-1] == 2
+    assert _battle_tapped(lnch)
+    assert codes[-1] == 2
 
 
 def test_locked_training_camp_stops_with_an_error(make_launcher):
@@ -362,7 +368,8 @@ def test_stream_serves_frames_with_safe_headers(streamer):
     streamer.push("phone", np.zeros((8, 8, 3), np.uint8))
     r = _get(streamer, "/phone")
     assert r.status == 200
-    assert r.getheader("X-Content-Type-Options") == "nosniff" and r.getheader("Cache-Control") == "no-store"
+    assert r.getheader("X-Content-Type-Options") == "nosniff"
+    assert r.getheader("Cache-Control") == "no-store"
     assert r.read(64).startswith(b"--frame")
 
 
@@ -411,7 +418,8 @@ def test_malformed_perception_never_crashes_the_observation_builder():
     }
     clean = sanitize_state(junk)
     assert clean["hand"] == [None, None, "knight", None]
-    assert clean["next_card"] is None and clean["elixir"] == 0.0
+    assert clean["next_card"] is None
+    assert clean["elixir"] == 0.0
     assert clean["towers"] == {"my": [0.0, 0.0, 0.0], "enemy": [0.0, 0.0, 0.0]}
     assert 0 < len(clean["units"]) <= 256
     assert build_obs(junk).shape == (OBS_DIM,)
@@ -433,7 +441,8 @@ def test_simulator_bridge_rejects_malformed_commands_without_stack_traces():
             w.send(msg)
             with pytest.raises(RuntimeError, match=needle) as e:
                 w.recv()
-            assert "at " not in str(e.value) and ".ts:" not in str(e.value)  # message only, no stack
+            assert "at " not in str(e.value)
+            assert ".ts:" not in str(e.value)
         w.send({"cmd": "init", "n": 2})
         w.recv()
         w.send({"cmd": "reset", "seeds": [1, 2]})
@@ -447,20 +456,25 @@ def test_simulator_bridge_rejects_malformed_commands_without_stack_traces():
 
 def test_null_numbers_in_live_state_are_dropped():
     clean = data.sanitize_live_state({"ts": 1.0, "elixir": None, "paused": None, "card": None, "tile_probs": None})
-    assert "elixir" not in clean and "paused" not in clean
-    assert clean["card"] is None and clean["tile_probs"] is None
+    assert "elixir" not in clean
+    assert "paused" not in clean
+    assert clean["card"] is None
+    assert clean["tile_probs"] is None
 
 
 def test_training_rows_with_missing_or_junk_fields_do_not_crash():
     df = data.training_frame([{"win_rate": 0.5}, {"win_rate": "junk", "phase": "bc"}, {"win_rate": 7}])
-    assert len(df) == 1 and df.iloc[0]["phase"] == "unknown" and df.iloc[0]["step"] == 0
+    assert len(df) == 1
+    assert df.iloc[0]["phase"] == "unknown"
+    assert df.iloc[0]["step"] == 0
 
 
 def test_ppo_loss_is_finite_for_a_single_sample():
     from agent.train_ppo import clipped_policy_loss
 
     loss, clipfrac = clipped_policy_loss(torch.zeros(1), torch.zeros(1), torch.tensor([0.7]), clip=0.1)
-    assert torch.isfinite(loss) and clipfrac == 0.0
+    assert torch.isfinite(loss)
+    assert clipfrac == 0.0
 
 
 def test_lock_file_never_exists_without_its_pid(tmp_path):
@@ -473,10 +487,13 @@ def test_lock_file_never_exists_without_its_pid(tmp_path):
 def test_dashboard_survives_partial_run_files():
     live = [{"latency_ms": {"total": 40}}, {"latency_ms": {"total": "x"}}, {"latency_ms": "bad"}]
     df = data.latency_frame(live)
-    assert len(df) == 1 and df.iloc[0]["action"] == 0 and df.iloc[0]["skip"] is None
+    assert len(df) == 1
+    assert df.iloc[0]["action"] == 0
+    assert df.iloc[0]["skip"] is None
     assert data.latency_report({"ms_mean": 1.2}) is None
     assert data.latency_report({"ms_mean": 1.2, "ms_p95": 1.4})["ms_p95"] == 1.4
-    assert not data.has_heatmap({"heatmap": [[0] * 18] * 31}) and data.has_heatmap({"heatmap": [[0] * 18] * 32})
+    assert not data.has_heatmap({"heatmap": [[0] * 18] * 31})
+    assert data.has_heatmap({"heatmap": [[0] * 18] * 32})
     assert data.sanitize_live_state({"ts": 1.0, "tile": [18, 5]}) == {"ts": 1.0}  # column 18 does not exist
 
 
@@ -484,7 +501,8 @@ def test_unreadable_frame_is_not_shown(tmp_path):
     assert data.read_frame(tmp_path / "missing.jpg") is None
     big = tmp_path / "big.jpg"
     big.write_bytes(b"0" * 64)
-    assert data.read_frame(big, max_bytes=16) is None and data.read_frame(big) == b"0" * 64
+    assert data.read_frame(big, max_bytes=16) is None
+    assert data.read_frame(big) == b"0" * 64
 
 
 def test_launcher_adopts_the_lock_the_dashboard_wrote_for_it(tmp_path):
@@ -510,7 +528,8 @@ def test_failed_first_reset_shuts_the_simulator_workers_down(monkeypatch):
             pass
 
         def reset(self, seeds):
-            raise RuntimeError("simulator crashed")
+            msg = "simulator crashed"
+            raise RuntimeError(msg)
 
         def close(self) -> None:
             closed.append(True)
@@ -528,7 +547,8 @@ def test_heatmaps_with_malformed_cells_are_skipped():
     worse = [row[:] for row in good]
     worse[0][0] = "x"
     assert data.has_heatmap({"heatmap": good})
-    assert not data.has_heatmap({"heatmap": bad}) and not data.has_heatmap({"heatmap": worse})
+    assert not data.has_heatmap({"heatmap": bad})
+    assert not data.has_heatmap({"heatmap": worse})
 
 
 def test_launcher_status_file_is_validated():
@@ -550,7 +570,9 @@ def test_best_epoch_is_reported_within_its_phase():
         {"phase": "ppo-bot", "epoch": 1, "win_rate": 0.6},
     ]
     s = data.training_summary(data.training_frame(rows))
-    assert s["best_step"] == 2 and s["best_epoch"] == 1 and s["best_phase"] == "PPO vs bot"
+    assert s["best_step"] == 2
+    assert s["best_epoch"] == 1
+    assert s["best_phase"] == "PPO vs bot"
 
 
 def test_weights_that_do_not_fit_the_model_raise_a_checkpoint_error(repo):

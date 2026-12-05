@@ -62,18 +62,22 @@ def decode_action(a: int) -> tuple[int, int, int] | None:
 def encode_action(slot: int, col: int, row: int) -> int:
     """Inverse of `decode_action`: (slot, col, row) -> action index in 1..N_ACTIONS-1."""
     if not (0 <= slot < SLOTS and 0 <= col < COLS and 0 <= row < ROWS):
-        raise ValueError(f"action out of range: slot={slot} col={col} row={row}")
+        msg = f"action out of range: slot={slot} col={col} row={row}"
+        raise ValueError(msg)
     return 1 + slot * TILES + row * COLS + col
 
 
 def check_simulator_installed() -> None:
     """Fail early, with the fix, if the third-party simulator or tsx is missing."""
     if not SIM_DIR.exists():
-        raise SimulatorNotInstalledError(f"{SIM_DIR} not found. Fetch the simulator with: bash scripts/setup_sim.sh")
+        msg = f"{SIM_DIR} not found. Fetch the simulator with: bash scripts/setup_sim.sh"
+        raise SimulatorNotInstalledError(msg)
     if not TSX.exists():
-        raise SimulatorNotInstalledError(f"{TSX} not found. Install the simulator runner with: npm ci")
+        msg = f"{TSX} not found. Install the simulator runner with: npm ci"
+        raise SimulatorNotInstalledError(msg)
     if shutil.which("node") is None:
-        raise SimulatorNotInstalledError("node not found on PATH. Install Node.js 20+ (https://nodejs.org)")
+        msg = "node not found on PATH. Install Node.js 20+ (https://nodejs.org)"
+        raise SimulatorNotInstalledError(msg)
 
 
 def simulator_installed() -> bool:
@@ -93,10 +97,12 @@ def _flatten(chunks: Iterable[Iterable[Any]]) -> list[Any]:
 def _validate_actions(actions: Iterable[int], n: int, name: str) -> list[int]:
     out = [int(a) for a in actions]
     if len(out) != n:
-        raise ValueError(f"{name}: expected {n} actions, got {len(out)}")
+        msg = f"{name}: expected {n} actions, got {len(out)}"
+        raise ValueError(msg)
     bad = [a for a in out if not 0 <= a < N_ACTIONS]
     if bad:
-        raise ValueError(f"{name}: action indices must be in [0, {N_ACTIONS}), got {bad[:5]}")
+        msg = f"{name}: action indices must be in [0, {N_ACTIONS}), got {bad[:5]}"
+        raise ValueError(msg)
     return out
 
 
@@ -146,7 +152,8 @@ class _Worker:
         line = self.p.stdout.readline()
         if not line:
             self.p.poll()
-            raise RuntimeError(f"sim server died (exit code {self.p.returncode}):\n{self.stderr_tail()}")
+            msg = f"sim server died (exit code {self.p.returncode}):\n{self.stderr_tail()}"
+            raise RuntimeError(msg)
         r = json.loads(line)
         if not r.get("ok"):
             raise RuntimeError("sim server error: " + str(r.get("error")))
@@ -189,10 +196,13 @@ class CREnv:
         teacher: bool = False,
         shaping: float = 0.5,
     ) -> None:
+        """Start the Node worker processes and validate the options."""
         if num_envs < 1:
-            raise ValueError(f"num_envs must be >= 1, got {num_envs}")
+            msg = f"num_envs must be >= 1, got {num_envs}"
+            raise ValueError(msg)
         if enemy not in ENEMY_MODES:
-            raise ValueError(f"enemy must be one of {ENEMY_MODES}, got {enemy!r}")
+            msg = f"enemy must be one of {ENEMY_MODES}, got {enemy!r}"
+            raise ValueError(msg)
         check_simulator_installed()
         num_workers = max(1, min(num_workers, num_envs))
         self.num_envs = num_envs
@@ -232,10 +242,11 @@ class CREnv:
         self.card_ids = infos[0]["card_ids"]
         self.vocab = infos[0]["vocab"]
         if infos[0]["obs_dim"] != OBS_DIM or infos[0]["n_actions"] != N_ACTIONS:
-            raise RuntimeError(
+            msg = (
                 f"simulator contract mismatch: obs_dim={infos[0]['obs_dim']} n_actions={infos[0]['n_actions']}, "
                 f"expected {OBS_DIM} / {N_ACTIONS}"
             )
+            raise RuntimeError(msg)
 
     def _split(self, xs: Sequence[Any]) -> list[list[Any]]:
         out, i = [], 0
@@ -259,7 +270,8 @@ class CREnv:
         """Start one game per env with the given seeds; returns (obs, mask)."""
         seeds = list(range(self.num_envs)) if seeds is None else [int(s) for s in seeds]
         if len(seeds) != self.num_envs:
-            raise ValueError(f"expected {self.num_envs} seeds, got {len(seeds)}")
+            msg = f"expected {self.num_envs} seeds, got {len(seeds)}"
+            raise ValueError(msg)
         for w, s in zip(self.workers, self._split(seeds), strict=True):
             w.send({"cmd": "reset", "seeds": s})
         return self._gather([w.recv() for w in self.workers])
@@ -271,7 +283,8 @@ class CREnv:
         acts = _validate_actions(actions, self.num_envs, "actions")
         if enemy_actions is not None:
             if self.enemy != "policy":
-                raise ValueError('enemy_actions given but the env was created with enemy="bot"')
+                msg = 'enemy_actions given but the env was created with enemy="bot"'
+                raise ValueError(msg)
             ea = self._split(_validate_actions(enemy_actions, self.num_envs, "enemy_actions"))
         else:
             ea = [None] * len(self.workers)
@@ -295,9 +308,11 @@ class CREnv:
             w.close()
 
     def __enter__(self) -> CREnv:
+        """Use the environment as a context manager."""
         return self
 
     def __exit__(self, *exc: object) -> None:
+        """Shut the worker processes down."""
         self.close()
 
 

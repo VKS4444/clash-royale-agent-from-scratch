@@ -18,7 +18,6 @@ from __future__ import annotations
 import argparse
 import contextlib
 import json
-import os
 import re
 import subprocess
 import sys
@@ -30,7 +29,7 @@ import numpy as np
 
 from agent.common import CheckpointError, positive_float, resolve_checkpoint_path
 from live.calibrate import Calibration
-from live.device import AdbError, ScreencapCapture, adb, pick_serial, screen_coord, validate_serial
+from live.device import AdbError, Capture, ScreencapCapture, adb, pick_serial, screen_coord, validate_serial
 from live.locks import acquire_pidfile, pid_alive
 from live.obs_builder import CARD_IDS
 from live.perception import screen_state
@@ -45,14 +44,15 @@ def status(state: str, msg: str) -> None:
     STATUS.parent.mkdir(exist_ok=True)
     tmp = STATUS.with_suffix(".tmp")
     tmp.write_text(json.dumps({"ts": time.time(), "state": state, "msg": msg}))
-    os.replace(tmp, STATUS)
+    tmp.replace(STATUS)
     print(f"[launcher] {state}: {msg}", flush=True)
 
 
 class Matcher:
     """Template matcher for the menu/UI buttons the launcher is allowed to press."""
 
-    def __init__(self, cfg: dict):
+    def __init__(self, cfg: dict) -> None:
+        """Load the button templates named in the launcher config."""
         self.regions = cfg["templates"]
         self.tpl = {k: cv2.imread(str(UI / f"{k}.png")) for k in self.regions}
         self.size = cfg["frame_size"]
@@ -76,7 +76,8 @@ class Matcher:
 
     def locate(self, img: np.ndarray, name: str, region: list[int]) -> tuple[float, tuple[int, int] | None]:
         """Best match of a template anywhere inside region (frame coords) -> (score, (cx, cy)) in frame coords.
-        Used for menu buttons whose position shifts as the account unlocks more menu entries."""
+        Used for menu buttons whose position shifts as the account unlocks more menu entries.
+        """
         t = self.tpl.get(name)
         if t is None:
             return 0.0, None
@@ -115,7 +116,8 @@ def agent_checkpoint(cfg: dict) -> str:
         except CheckpointError:
             continue
         return ckpt
-    raise SystemExit("no usable checkpoint: expected checkpoints/ppo/final.pt or checkpoints/bc/final.pt")
+    msg = "no usable checkpoint: expected checkpoints/ppo/final.pt or checkpoints/bc/final.pt"
+    raise SystemExit(msg)
 
 
 def start_agent(cfg: dict, serial: str, dry_run: bool) -> str:
@@ -127,7 +129,7 @@ def start_agent(cfg: dict, serial: str, dry_run: bool) -> str:
     cmd += ["--deck", deck, "--dismiss-tutorial", "--reserve", f"{reserve:g}"] + (["--dry-run"] if dry_run else [])
     (ROOT / "logs").mkdir(exist_ok=True)
     # The child gets its own copy of the log descriptor, so this handle can be closed straight away.
-    with open(ROOT / "logs" / "live_auto.log", "a") as log:
+    with (ROOT / "logs" / "live_auto.log").open("a") as log:
         # This repo's own module under the current interpreter; every argument is validated above.
         proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)  # noqa: S603
     AGENT_PID.write_text(str(proc.pid))  # mark it running at once, so a second click cannot start a duplicate
@@ -150,12 +152,15 @@ def load_config(path: Path = ROOT / "config" / "launcher.json") -> dict:
     """
     cfg = json.loads(path.read_text())
     if not isinstance(cfg, dict):
-        raise _config_error("must be a JSON object")
+        msg = "must be a JSON object"
+        raise _config_error(msg)
     if not ACTIVITY_RE.fullmatch(str(cfg.get("activity", ""))):
-        raise _config_error(f"invalid activity {cfg.get('activity')!r}")
+        msg = f"invalid activity {cfg.get('activity')!r}"
+        raise _config_error(msg)
     taps, templates = cfg.get("taps", {}), cfg.get("templates", {})
     if not isinstance(taps, dict) or not isinstance(templates, dict):
-        raise _config_error("taps and templates must be objects")
+        msg = "taps and templates must be objects"
+        raise _config_error(msg)
     _check_taps(taps)
     _check_templates(templates)
     _check_agent_options(cfg)
@@ -165,16 +170,19 @@ def load_config(path: Path = ROOT / "config" / "launcher.json") -> dict:
 def _check_taps(taps: dict) -> None:
     for name, xy in taps.items():
         if not (isinstance(xy, list) and len(xy) == 2):
-            raise _config_error(f"tap {name!r} must be [x, y]")
+            msg = f"tap {name!r} must be [x, y]"
+            raise _config_error(msg)
         taps[name] = [screen_coord(xy[0]), screen_coord(xy[1])]
 
 
 def _check_templates(templates: dict) -> None:
     for name, region in templates.items():
         if not TEMPLATE_NAME_RE.fullmatch(str(name)):
-            raise _config_error(f"template name {name!r} must be a plain lower-case name")
+            msg = f"template name {name!r} must be a plain lower-case name"
+            raise _config_error(msg)
         if not (isinstance(region, list) and len(region) == 4):
-            raise _config_error(f"template {name!r} region must be [x0, y0, x1, y1]")
+            msg = f"template {name!r} region must be [x0, y0, x1, y1]"
+            raise _config_error(msg)
         templates[name] = [screen_coord(v) for v in region]
 
 
@@ -182,10 +190,12 @@ def _check_agent_options(cfg: dict) -> None:
     """The deck and elixir reserve that start_agent passes on to live.play."""
     deck = str(cfg.get("deck", "auto"))
     if deck != "auto" and not all(c in CARD_IDS for c in deck.split(",")):
-        raise _config_error(f"deck must be 'auto' or known card ids, got {deck!r}")
+        msg = f"deck must be 'auto' or known card ids, got {deck!r}"
+        raise _config_error(msg)
     reserve = cfg.get("reserve", 0)
     if isinstance(reserve, bool) or not isinstance(reserve, (int, float)) or not 0 <= reserve <= 10:
-        raise _config_error(f"reserve must be an elixir amount in [0, 10], got {reserve!r}")
+        msg = f"reserve must be an elixir amount in [0, 10], got {reserve!r}"
+        raise _config_error(msg)
 
 
 class Launcher:
@@ -196,7 +206,10 @@ class Launcher:
     match); otherwise it goes through the side menu to Training Camp and never presses Battle.
     """
 
-    def __init__(self, a: argparse.Namespace, cfg: dict, serial: str, cal: Calibration, matcher: Matcher, cap) -> None:
+    def __init__(
+        self, a: argparse.Namespace, cfg: dict, serial: str, cal: Calibration, matcher: Matcher, cap: Capture
+    ) -> None:
+        """Hold the device, geometry and matcher the launcher steps act through."""
         self.a, self.cfg, self.serial, self.cal, self.m, self.cap = a, cfg, validate_serial(serial), cal, matcher, cap
         self.ckpt = cfg.get("ckpt", "?")
         self.tried_camp = self.battle_presses = 0
@@ -210,14 +223,18 @@ class Launcher:
         self.tap_xy(x, y)
 
     def tap_xy(self, x: float, y: float) -> None:
+        """Tap a screen point given in validated device pixels."""
         adb("shell", "input", "tap", str(screen_coord(x)), str(screen_coord(y)), serial=self.serial)
 
     def key(self, code: str) -> None:
+        """Send an allow-listed Android key event."""
         if code not in KEYCODES:
-            raise ValueError(f"key {code!r} is not allowed")
+            msg = f"key {code!r} is not allowed"
+            raise ValueError(msg)
         adb("shell", "input", "keyevent", code, serial=self.serial)
 
     def save_debug(self, img: np.ndarray, name: str) -> None:
+        """Best-effort: keep a screenshot in runs/ for debugging."""
         with contextlib.suppress(cv2.error, OSError):
             cv2.imwrite(str(ROOT / "runs" / name), img)
 

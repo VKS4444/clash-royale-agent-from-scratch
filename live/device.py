@@ -36,9 +36,13 @@ class Capture(Protocol):
 
     name: str
 
-    def grab(self) -> np.ndarray: ...
+    def grab(self) -> np.ndarray:
+        """Return the latest screen frame as a BGR image."""
+        ...
 
-    def close(self) -> None: ...
+    def close(self) -> None:
+        """Release the capture backend."""
+        ...
 
 
 class AdbError(RuntimeError):
@@ -48,7 +52,8 @@ class AdbError(RuntimeError):
 def validate_serial(serial: str) -> str:
     """Return `serial` if it looks like an adb serial; raise ValueError otherwise."""
     if not isinstance(serial, str) or not SERIAL_RE.fullmatch(serial):
-        raise ValueError(f"not a valid adb serial: {serial!r}")
+        msg = f"not a valid adb serial: {serial!r}"
+        raise ValueError(msg)
     return serial
 
 
@@ -56,7 +61,8 @@ def screen_coord(v: float) -> int:
     """A tap coordinate as a bounded int (taps are sent as text to `adb shell input tap`)."""
     n = int(v)
     if not 0 <= n <= MAX_SCREEN_PX:
-        raise ValueError(f"tap coordinate out of range: {v}")
+        msg = f"tap coordinate out of range: {v}"
+        raise ValueError(msg)
     return n
 
 
@@ -69,7 +75,8 @@ def adb(*args: str, serial: str | None = None, timeout: float = 10, binary: bool
     out = subprocess.run(cmd, capture_output=True, timeout=timeout, check=False)  # noqa: S603 - fixed adb binary, list args
     if out.returncode != 0:
         msg = out.stderr.decode(errors="replace").strip()[:300]
-        raise AdbError(f"adb {' '.join(map(str, args[:2]))} failed ({out.returncode}): {msg}")
+        msg_0 = f"adb {' '.join(map(str, args[:2]))} failed ({out.returncode}): {msg}"
+        raise AdbError(msg_0)
     return out.stdout if binary else out.stdout.decode(errors="replace")
 
 
@@ -90,23 +97,27 @@ def pick_serial(serial: str | None = None) -> str:
         return validate_serial(serial)
     devs = [d for d in list_devices() if d["state"] == "device"]
     if not devs:
-        raise SystemExit(
+        msg = (
             "No ADB device in 'device' state. Run `adb devices`: 'unauthorized' means accept the "
             "USB-debugging prompt on the phone; empty means check the cable / emulator ADB setting."
         )
+        raise SystemExit(msg)
     return devs[0]["serial"]
 
 
 def decode_screencap(raw: bytes) -> np.ndarray:
     """Decode `screencap` output (12-byte header, then raw RGBA) into a BGR image, checking its size."""
     if len(raw) < SCREENCAP_HEADER:
-        raise RuntimeError("screencap returned nothing")
+        msg = "screencap returned nothing"
+        raise RuntimeError(msg)
     w, h, _fmt = struct.unpack("<III", raw[:SCREENCAP_HEADER])
     if not (0 < w <= MAX_SCREEN_PX and 0 < h <= MAX_SCREEN_PX):
-        raise RuntimeError(f"screencap reported an implausible size {w}x{h}")
+        msg = f"screencap reported an implausible size {w}x{h}"
+        raise RuntimeError(msg)
     n_px = w * h * 4
     if len(raw) < SCREENCAP_HEADER + n_px:
-        raise RuntimeError(f"screencap returned {len(raw)} bytes, expected at least {SCREENCAP_HEADER + n_px}")
+        msg = f"screencap returned {len(raw)} bytes, expected at least {SCREENCAP_HEADER + n_px}"
+        raise RuntimeError(msg)
     img = np.frombuffer(raw[len(raw) - n_px :], dtype=np.uint8).reshape(h, w, 4)
     return cv2.cvtColor(img, cv2.COLOR_RGBA2BGR)
 
@@ -116,7 +127,8 @@ class ScreencapCapture:
 
     name = "screencap"
 
-    def __init__(self, serial: str):
+    def __init__(self, serial: str) -> None:
+        """Capture by `adb exec-out screencap` from the given device."""
         self.serial = validate_serial(serial)
 
     def grab(self) -> np.ndarray:
@@ -130,20 +142,24 @@ class ScreencapCapture:
 
 class ScrcpyCapture:  # pragma: no cover - needs scrcpy and a phone streaming H.264
     """Fast path: run the scrcpy server (from a local scrcpy install) and decode its raw H.264
-    stream with PyAV in a background thread. grab() returns the latest decoded frame."""
+    stream with PyAV in a background thread. grab() returns the latest decoded frame.
+    """
 
     name = "scrcpy"
 
-    def __init__(self, serial: str, max_size: int = 1024, port: int = 27199):
+    def __init__(self, serial: str, max_size: int = 1024, port: int = 27199) -> None:
+        """Start a scrcpy video stream from the device and decode it in the background."""
         import av  # noqa: F401  (pip install av)
 
         server, scrcpy_bin = self._find_server(), shutil.which("scrcpy")
         if not server or not scrcpy_bin:
-            raise RuntimeError("scrcpy / scrcpy-server not found (brew install scrcpy)")
+            msg = "scrcpy / scrcpy-server not found (brew install scrcpy)"
+            raise RuntimeError(msg)
         out = subprocess.run([scrcpy_bin, "--version"], capture_output=True, text=True, timeout=10, check=False)  # noqa: S603 - resolved binary
         version = [*out.stdout.split(), "", ""][1]
         if not re.fullmatch(r"\d+(\.\d+){1,3}", version):
-            raise RuntimeError(f"could not read the scrcpy version from {out.stdout[:80]!r}")
+            msg = f"could not read the scrcpy version from {out.stdout[:80]!r}"
+            raise RuntimeError(msg)
         self.serial = validate_serial(serial)
         adb("push", server, "/data/local/tmp/scrcpy-server.jar", serial=serial)
         adb("forward", f"tcp:{port}", "localabstract:scrcpy", serial=serial)
@@ -188,7 +204,8 @@ class ScrcpyCapture:  # pragma: no cover - needs scrcpy and a phone streaming H.
             time.sleep(0.15)
         if self.sock is None:
             self.proc.kill()
-            raise RuntimeError("could not connect to scrcpy server")
+            msg = "could not connect to scrcpy server"
+            raise RuntimeError(msg)
         self.frame = None
         self.frame_time = 0.0
         self.running = True
@@ -199,7 +216,8 @@ class ScrcpyCapture:  # pragma: no cover - needs scrcpy and a phone streaming H.
             time.sleep(0.02)
         if self.frame is None:
             self.close()
-            raise RuntimeError("scrcpy produced no frames")
+            msg = "scrcpy produced no frames"
+            raise RuntimeError(msg)
 
     @staticmethod
     def _find_server() -> str | None:
@@ -239,7 +257,8 @@ class ScrcpyCapture:  # pragma: no cover - needs scrcpy and a phone streaming H.
         deciding (and tapping) on a frozen picture.
         """
         if not self.running or time.time() - self.frame_time > STALE_FRAME_S:
-            raise RuntimeError(f"scrcpy stream stalled (last frame {time.time() - self.frame_time:.1f} s ago)")
+            msg = f"scrcpy stream stalled (last frame {time.time() - self.frame_time:.1f} s ago)"
+            raise RuntimeError(msg)
         return self.frame.copy()
 
     def close(self) -> None:
@@ -269,7 +288,8 @@ def open_capture(serial: str, prefer: str = "auto") -> ScrcpyCapture | Screencap
 class Tapper:
     """Persistent `adb shell` so each tap doesn't pay process start-up."""
 
-    def __init__(self, serial: str):
+    def __init__(self, serial: str) -> None:
+        """Open one persistent `adb shell` to the device."""
         cmd = [ADB, "-s", validate_serial(serial), "shell"]
         self.p = subprocess.Popen(cmd, stdin=subprocess.PIPE, text=True, bufsize=1)  # noqa: S603 - fixed adb binary
 

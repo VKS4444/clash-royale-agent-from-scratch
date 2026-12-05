@@ -1,5 +1,6 @@
 """The live loop without a phone: real perception on a synthetic battle frame, and one full
-capture -> perceive -> policy -> log -> publish iteration of LiveSession with fake devices."""
+capture -> perceive -> policy -> log -> publish iteration of LiveSession with fake devices.
+"""
 
 from __future__ import annotations
 
@@ -54,11 +55,13 @@ def battle_frame(enemies: list[tuple[float, float]]) -> np.ndarray:
 def test_perceiver_reads_a_synthetic_battle_frame():
     img = battle_frame([(9.0, 12.0), (5.0, 20.0)])
     scr = perception.screen_state(img, CAL)
-    assert scr["arena"] and scr["hud"]
+    assert scr["arena"]
+    assert scr["hud"]
     per = perception.Perceiver(CAL, DECK)
     p = per(img)
     assert p["elixir"] >= 9.0
-    assert len(p["units"]) == 2 and all(u["side"] == "enemy" for u in p["units"])
+    assert len(p["units"]) == 2
+    assert all(u["side"] == "enemy" for u in p["units"])
     assert {round(u["x"]) for u in p["units"]} == {9, 5}
     assert all(u["card"] == "skeletons" for u in p["units"])  # not bunched: reported as a cheap troop
     assert perception.draw_perception(img, p, fps=10.0).shape == img.shape
@@ -67,7 +70,8 @@ def test_perceiver_reads_a_synthetic_battle_frame():
 def test_bunched_badges_are_reported_as_spell_worthy():
     pts = [(9.0 + dx, 12.0 + dy) for dx in (-1, 0, 1) for dy in (-0.8, 0.8)]
     units = perception.enemy_units(battle_frame(pts), CAL)
-    assert len(units) >= 5 and any(u["card"] == "knight" for u in units)
+    assert len(units) >= 5
+    assert any(u["card"] == "knight" for u in units)
 
 
 def test_destroyed_princess_tower_stays_destroyed():
@@ -150,8 +154,11 @@ def session(tmp_path, monkeypatch):
 
 def test_one_live_iteration_decides_logs_and_publishes(session):
     fr = session.step()
-    assert fr.in_battle and fr.obs_t is not None  # the policy ran on the perceived state
-    assert fr.row["in_battle"] and fr.row["screen"] == "battle" and not fr.row["tapped"]  # dry run never taps
+    assert fr.in_battle
+    assert fr.obs_t is not None
+    assert fr.row["in_battle"]
+    assert fr.row["screen"] == "battle"
+    assert not fr.row["tapped"]
     assert set(fr.row["latency_ms"]) == {"capture", "perceive", "model", "act", "total"}
     view = session._render(fr)
     assert view.shape == fr.img.shape
@@ -161,19 +168,25 @@ def test_one_live_iteration_decides_logs_and_publishes(session):
     session._publish(view, fr)
     published = json.loads(play.LIVE_STATE.read_text())
     clean = data.sanitize_live_state(published)  # what the agent writes is exactly what the dashboard accepts
-    assert clean["hand"] == DECK and clean["mode"] == "DRY-RUN" and len(clean["probs"]) == 5
+    assert clean["hand"] == DECK
+    assert clean["mode"] == "DRY-RUN"
+    assert len(clean["probs"]) == 5
     if session.map_probs is not None:
-        assert len(clean["tile_probs"]) == 576 and clean["tile_best"] == published["tile_best"]
+        assert len(clean["tile_probs"]) == 576
+        assert clean["tile_best"] == published["tile_best"]
 
 
 def test_live_run_loop_stops_on_the_stop_file_and_cleans_up(session):
     session.cap = FakeCapture(on_grab=lambda: play.LIVE_STOP.touch())
     session.run()
     rows = [json.loads(line) for line in play.LIVE_LOG.read_text().splitlines()]
-    assert len(rows) == 1 and rows[0]["dry_run"] is True
+    assert len(rows) == 1
+    assert rows[0]["dry_run"] is True
     assert play.LIVE_PID.exists()
     session.close()
-    assert not play.LIVE_PID.exists() and session.cap.closed and not session.streamer.ok
+    assert not play.LIVE_PID.exists()
+    assert session.cap.closed
+    assert not session.streamer.ok
 
 
 def test_paused_session_draws_a_banner_and_never_acts(session):
@@ -201,8 +214,10 @@ def test_tap_is_cancelled_when_the_fresh_frame_disagrees(reason, expected_taps):
     cap = SimpleNamespace(grab=lambda: battle_frame([]))  # full elixir bar on the fresh frame
     tapper = RecordingTapper()
     tapped, skip, card, _, _ = play._commit_action(1, p, a, False, 0.0, cap, CAL, tapper, lambda *_: reason)
-    assert card == "knight" and len(tapper.taps) == expected_taps
-    assert tapped is (reason is None) and skip == reason
+    assert card == "knight"
+    assert len(tapper.taps) == expected_taps
+    assert tapped is (reason is None)
+    assert skip == reason
 
 
 def test_live_session_rechecks_battle_and_hand(session, monkeypatch):
@@ -230,11 +245,14 @@ def test_session_start_up_opens_everything_and_cleans_up_on_failure(tmp_path, mo
     a = play._build_arg_parser().parse_args(["--ckpt", "x.pt", "--dry-run", "--deck", "knight,archers"])
     monkeypatch.setattr(play.Calibration, "load", staticmethod(lambda: CAL))
     s = play.LiveSession(a)
-    assert opened == ["cap"] and s.tapper is None and s.streamer.pushed == ["map"]
+    assert opened == ["cap"]
+    assert s.tapper is None
+    assert s.streamer.pushed == ["map"]
     s.close()
 
     def broken_calibration():
-        raise FileNotFoundError("config/calibration.json")
+        msg = "config/calibration.json"
+        raise FileNotFoundError(msg)
 
     monkeypatch.setattr(play.Calibration, "load", staticmethod(broken_calibration))
     with pytest.raises(FileNotFoundError):
@@ -264,7 +282,8 @@ def test_unrecognised_hand_cards_are_saved_for_labelling(session, tmp_path, monk
     p = {"hand": ["knight", None, None, "giant"], "cal": CAL}
     fr = play._Frame(img=np.zeros((2400, 1080, 3), np.uint8), p=p, scr={}, in_battle=True)
     session._save_unlabeled(fr)
-    assert len(list((tmp_path / "unlabeled").glob("*.png"))) == 2 and session.clock.n_unlabeled == 2
+    assert len(list((tmp_path / "unlabeled").glob("*.png"))) == 2
+    assert session.clock.n_unlabeled == 2
 
 
 def test_act_runs_the_tile_head_only_for_cards_played():
@@ -274,8 +293,10 @@ def test_act_runs_the_tile_head_only_for_cards_played():
     mask = torch.zeros(6, 2305, dtype=torch.bool)
     mask[:, 0] = True  # only "wait" is legal: no row can play
     actions, _, conf = policy.act(obs, mask)
-    assert (actions == 0).all() and (conf == 0).all()
+    assert (actions == 0).all()
+    assert (conf == 0).all()
     mask[:, 1:] = True
     mask[:, 0] = False  # waiting is illegal: every row plays
     actions, _, conf = policy.act(obs, mask)
-    assert (actions > 0).all() and ((conf > 0) & (conf <= 1)).all()
+    assert (actions > 0).all()
+    assert ((conf > 0) & (conf <= 1)).all()

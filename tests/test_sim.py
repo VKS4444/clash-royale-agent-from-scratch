@@ -25,7 +25,8 @@ def env():
 
 def test_shapes_and_wait_always_legal(env):
     obs, mask = env.reset(seeds=[1, 2, 3, 4])
-    assert obs.shape == (4, OBS_DIM) and mask.shape == (4, N_ACTIONS)
+    assert obs.shape == (4, OBS_DIM)
+    assert mask.shape == (4, N_ACTIONS)
     assert mask[:, 0].all()
 
 
@@ -99,7 +100,9 @@ def _rollout(seeds, n_steps=400):
 def test_same_seeds_identical():
     a = _rollout([11, 22, 33])
     b = _rollout([11, 22, 33])
-    assert np.array_equal(a[0], b[0]) and np.array_equal(a[1], b[1]) and a[2] == b[2]
+    assert np.array_equal(a[0], b[0])
+    assert np.array_equal(a[1], b[1])
+    assert a[2] == b[2]
 
 
 def test_different_seeds_differ():

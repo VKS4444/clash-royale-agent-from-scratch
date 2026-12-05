@@ -68,7 +68,8 @@ def test_wilson_interval_known_values():
     lo, hi = wilson(996, 1000)
     assert (round(lo, 4), round(hi, 4)) == (0.9898, 0.9984)  # matches runs/eval_baselines.json
     lo, hi = wilson(520, 1000)
-    assert lo < 0.52 < hi and hi - lo < 0.07
+    assert lo < 0.52 < hi
+    assert hi - lo < 0.07
     assert wilson(0, 0) == (0.0, 0.0)
 
 

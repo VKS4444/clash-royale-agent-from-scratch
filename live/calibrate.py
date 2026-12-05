@@ -43,7 +43,8 @@ STEPS = [
 class Calibration:
     """Screen geometry: tile<->pixel homography, hand-slot centres and the elixir bar."""
 
-    def __init__(self, d: dict):
+    def __init__(self, d: dict) -> None:
+        """Build the homography and geometry from a calibration dict."""
         self.d = d
         src = np.float32([[0, 0], [COLS, 0], [COLS, ROWS], [0, ROWS]])
         dst = np.float32(d["arena_corners"])
@@ -90,7 +91,7 @@ class Calibration:
         """Calibration for a different capture resolution (e.g. scrcpy max_size)."""
         sx, sy = w / self.size[0], h / self.size[1]
 
-        def sc(pts):
+        def sc(pts: list[list[float]]) -> list[list[float]]:
             return [[p[0] * sx, p[1] * sy] for p in pts]
 
         return Calibration(
@@ -137,7 +138,8 @@ def _capture_source(a: argparse.Namespace) -> tuple[np.ndarray, tuple[int, int] 
     if a.image:
         img = cv2.imread(a.image)
         if img is None:
-            raise SystemExit(f"could not read image {a.image}")
+            msg = f"could not read image {a.image}"
+            raise SystemExit(msg)
         return img, None
     from live.device import ScreencapCapture, pick_serial, screen_size
 

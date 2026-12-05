@@ -19,8 +19,8 @@ import sys
 from typing import Any
 
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
+from torch import nn
 
 MAX_ENTITIES, ENT_FEATS, GLOBAL_FEATS = 64, 6, 15
 OBS_DIM = MAX_ENTITIES * ENT_FEATS + GLOBAL_FEATS
@@ -59,6 +59,7 @@ class Policy(nn.Module):
     """Board-as-tokens Transformer policy with gate (wait / card), tile and value heads."""
 
     def __init__(self, d: int = 128, layers: int = 3, heads: int = 4, ff: int = 512, dropout: float = 0.0) -> None:
+        """Build the layers from random weights; nothing is loaded here."""
         super().__init__()
         self.d = d
         self.config: dict[str, Any] = {"d": d, "layers": layers, "heads": heads, "ff": ff, "dropout": dropout}
@@ -144,7 +145,8 @@ class Policy(nn.Module):
         greedy: bool = False,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
         """Sample actions. Split decoding: play-vs-wait at wait_temp, which card at card_temp,
-        which tile at tile_temp. Returns (actions [B], decision probs [B,5], tile conf [B])."""
+        which tile at tile_temp. Returns (actions [B], decision probs [B,5], tile conf [B]).
+        """
         gate, _value, ctx = self.forward(obs, mask)
         lq = gate_logq(gate, wait_temp, card_temp)
         q = lq.exp()
@@ -182,7 +184,8 @@ class Policy(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor | None, torch.Tensor]:
         """Score actions under the same tempered split distribution `act` samples from.
         Returns logp, entropy, value, decision log-probs [B,5], tile log-probs for the play rows
-        only [n_play,576] (None if no row played), play flag [B]."""
+        only [n_play,576] (None if no row played), play flag [B].
+        """
         gate, value, ctx = self.forward(obs, mask)
         lq = gate_logq(gate, wait_temp, card_temp)
         play = actions > 0
@@ -208,7 +211,8 @@ def gate_logq(gate: torch.Tensor, wait_temp: float = 1.0, card_temp: float = 1.0
 
     p = softmax(gate). Play-vs-wait uses the binary logit log(p_play/p_wait) sharpened by
     wait_temp (0.1 = near greedy); given "play", the slot is softmax(slot logits / card_temp)
-    over legal slots. If no slot is legal, wait has probability 1."""
+    over legal slots. If no slot is legal, wait has probability 1.
+    """
     g = gate.float()
     lp = F.log_softmax(g, 1)
     can_play = (g[:, 1:] > NEG / 2).any(1)

@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_DECK = "knight,archers,giant,fireball,musketeer,mini-pekka,baby-dragon,arrows"
 
 
-def main():
+def main() -> None:
+    """Show the device screen with the perception overlay, for checking calibration."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--deck", default=DEFAULT_DECK)
     ap.add_argument("--serial")

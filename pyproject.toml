@@ -24,6 +24,15 @@ select = [
   "S",   # bandit security rules
   "RUF", # ruff-specific
   "C90", # cyclomatic complexity (max 10, below)
+  "ANN001", "ANN2", # every function argument and return value is annotated
+  "D1",  # every public module, class and function has a docstring
+  "EM",  # exception messages are built before the raise
+  "PT",  # pytest style
+  "PTH", # pathlib instead of os.path / open()
+  "PERF", # avoidable loops
+  "PIE", "RET", "FURB", # small simplifications
+  "TRY300", # success paths in else blocks
+  "ARG", # unused arguments
 ]
 ignore = [
   "RUF001", "RUF002", "RUF003", # typographic characters (×, –, →) are intentional in docs and labels
@@ -35,7 +44,7 @@ ignore = [
 max-complexity = 10
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["S"]
+"tests/**" = ["S", "ANN", "ARG", "D1", "PT011"]
 # One-off evidence generator: a linear sequence of chart sections, run only on the training machine
 # (it needs the 1.5 GB dataset and the per-epoch checkpoints, which are not shipped).
 "training_evidence/build_evidence.py" = ["C901"]

@@ -132,8 +132,7 @@ def build_obs(p: dict[str, Any]) -> np.ndarray:
             if hp > 0:
                 x, y = TOWER_POS[side_name][k]
                 ents.append((KING_ID if k == 2 else PRINCESS_ID, 0 if side_name == "my" else 1, x, y, hp))
-    for u in p["units"]:
-        ents.append((CARD_INDEX[u["card"]], 0 if u["side"] == "my" else 1, u["x"], u["y"], u["hp"]))
+    ents.extend((CARD_INDEX[u["card"]], 0 if u["side"] == "my" else 1, u["x"], u["y"], u["hp"]) for u in p["units"])
     for i, (t, s, x, y, hp) in enumerate(ents[:MAX_ENTITIES]):
         obs[i * ENT_FEATS : (i + 1) * ENT_FEATS] = (t, s, x / COLS, y / ROWS, hp, 1)
     t = p["time"]
@@ -151,7 +150,8 @@ def build_obs(p: dict[str, Any]) -> np.ndarray:
 
 def troop_grid(enemy_alive: list[bool]) -> np.ndarray:
     """Replicates canDeployTroopAt + nearEnemyTower from the sim (player side).
-    enemy_alive: [left princess, right princess, king] booleans."""
+    enemy_alive: [left princess, right princess, king] booleans.
+    """
     g = np.zeros((ROWS, COLS), dtype=bool)
     open_left, open_right = not enemy_alive[0], not enemy_alive[1]
     for row in range(ROWS):
@@ -196,6 +196,7 @@ class DeckTracker:
     """Infers the next card from the 8-card deck and the cycle (played card -> back of queue)."""
 
     def __init__(self, deck: list[str]) -> None:
+        """Start with an unknown hand for the given 8-card deck."""
         self.deck = list(deck)
         self.hand: list[str | None] = [None] * 4
         self.queue: list[str] = []

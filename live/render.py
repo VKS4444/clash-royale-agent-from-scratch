@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
+
 import cv2
 import numpy as np
+import numpy.typing as npt
 
 from live.calibrate import Calibration
 
@@ -74,7 +77,7 @@ def _dashed_rect(img: np.ndarray, p0: tuple[int, int], p1: tuple[int, int], colo
         cv2.line(img, (x1, y), (x1, min(y + dash, y1)), color, 2)
 
 
-def _draw_tile_probs(img: np.ndarray, tile_probs, cell: int) -> None:
+def _draw_tile_probs(img: np.ndarray, tile_probs: npt.ArrayLike, cell: int) -> None:
     """Shade each tile by its probability, scaled to the most likely tile."""
     pr = np.asarray(tile_probs, np.float32).reshape(ROWS, COLS)
     t = np.clip(pr / max(float(pr.max()), 1e-6), 0, 1) ** 0.6
@@ -103,9 +106,15 @@ def _draw_arena(img: np.ndarray, cell: int) -> None:
             _dashed_rect(img, p0, p1, ENEMY_TOWER_BGR)
 
 
-def render_map(tile_probs=None, chosen: tuple[int, int] | None = None, enemies=(), cell: int = 14) -> np.ndarray:
+def render_map(
+    tile_probs: npt.ArrayLike | None = None,
+    chosen: tuple[int, int] | None = None,
+    enemies: Iterable[tuple[float, float]] = (),
+    cell: int = 14,
+) -> np.ndarray:
     """Placement map as an image: 18x32 tiles, darker blue = more likely tile for the shown card.
-    Colours are scaled to the most likely tile. Top = enemy side; enemy towers have dashed outlines."""
+    Colours are scaled to the most likely tile. Top = enemy side; enemy towers have dashed outlines.
+    """
     img = np.full((ROWS * cell, COLS * cell, 3), MAP_BG, np.uint8)
     if tile_probs is not None:
         _draw_tile_probs(img, tile_probs, cell)

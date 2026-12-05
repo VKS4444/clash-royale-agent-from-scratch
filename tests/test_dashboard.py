@@ -36,11 +36,14 @@ def test_read_json_tolerates_missing_and_invalid(tmp_path):
 
 def test_training_frame_and_summary_from_shipped_metrics():
     df = data.training_frame(data.read_jsonl(data.METRICS))
-    assert len(df) >= 2 and df["step"].tolist() == list(range(len(df)))
+    assert len(df) >= 2
+    assert df["step"].tolist() == list(range(len(df)))
     s = data.training_summary(df)
     assert s["start_win"] == 0.0  # epoch 0 is the untrained network
-    assert s["best_win"] >= s["latest_win"] and s["epochs"] == len(df)
-    assert data.training_frame([]).empty and data.training_summary(data.training_frame([])) == {}
+    assert s["best_win"] >= s["latest_win"]
+    assert s["epochs"] == len(df)
+    assert data.training_frame([]).empty
+    assert data.training_summary(data.training_frame([])) == {}
 
 
 def test_heatmap_frame_validates_shape_and_shares():
@@ -48,7 +51,8 @@ def test_heatmap_frame_validates_shape_and_shares():
     grid[25, 4] = 3
     grid[5, 9] = 1
     hm = data.heatmap_frame(grid)
-    assert len(hm) == 576 and hm["share"].sum() == pytest.approx(1.0)
+    assert len(hm) == 576
+    assert hm["share"].sum() == pytest.approx(1.0)
     assert data.heatmap_halves(hm) == {"enemy_half": 0.25, "my_half": 0.75}
     assert data.heatmap_halves(data.heatmap_frame(np.zeros((32, 18)))) == {"enemy_half": 0.0, "my_half": 0.0}
     with pytest.raises(ValueError):
@@ -69,7 +73,8 @@ def test_decision_text_and_latency_helpers():
     assert data.decision_text({"action": 5, "card": "knight", "tile": [3, 20]}, names) == "Play Knight at tile (3, 20)"
     live = [{"latency_ms": {"total": 40, "capture": 10, "perceive": 20, "model": 2, "act": 8}, "action": 0}] * 3
     df = data.latency_frame([*live, {"no_latency": True}])
-    assert len(df) == 3 and df["total_ms"].median() == 40
+    assert len(df) == 3
+    assert df["total_ms"].median() == 40
     assert data.stage_latency(df).iloc[0]["perceive"] == 20
 
 
@@ -98,7 +103,8 @@ def test_reference_values_are_not_coloured_as_changes(app):
 
 def test_accessibility_single_h1_and_ordered_headings(app):
     assert len(app.title) == 1  # exactly one page-level heading
-    assert len(app.header) >= 3 and len(app.subheader) >= 1
+    assert len(app.header) >= 3
+    assert len(app.subheader) >= 1
 
 
 def test_accessibility_every_chart_has_a_text_alternative(app):
@@ -185,7 +191,8 @@ def test_live_view_renders_from_play_loop_output(tmp_path, monkeypatch, stream, 
     at = AppTest.from_file(APP, default_timeout=60).run()
     assert not at.exception
     text = " ".join(m.value for m in at.markdown)
-    assert "Model decision:" in text and "Knight" in text
+    assert "Model decision:" in text
+    assert "Knight" in text
     assert "evil.example.com" not in text  # untrusted stream hosts never reach the page
     labels = {m.label: m.value for m in at.metric}
     assert labels["Median latency"] == "42 ms"

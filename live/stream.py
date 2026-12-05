@@ -109,6 +109,7 @@ class Streamer:
     """
 
     def __init__(self, port: int = STREAM_PORT) -> None:
+        """Serve the latest JPEG frames on 127.0.0.1:port (started by start())."""
         self.frames: dict[str, bytes] = {}
         self.seq: dict[str, int] = {}
         self.cond, self.ok, self.port = threading.Condition(), False, port

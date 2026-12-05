@@ -34,18 +34,20 @@ st.set_page_config(page_title="CR Agent dashboard", page_icon="🎯", layout="wi
 
 
 @st.cache_data(show_spinner=False, max_entries=4)  # bounded: a new entry per file modification time
-def _cached_jsonl(path: str, mtime: float) -> list[dict]:
+def _cached_jsonl(path: str, mtime: float) -> list[dict]:  # noqa: ARG001 - mtime is the cache key
     """Parse a JSON-lines file once per modification time instead of on every rerun."""
     return data.read_jsonl(Path(path))
 
 
 def read_jsonl_cached(path: Path) -> list[dict]:
+    """Rows of a JSON-lines file, re-parsed only when the file changes."""
     mtime = path.stat().st_mtime if path.exists() else 0.0
     return _cached_jsonl(str(path), mtime)
 
 
 @st.cache_data(show_spinner=False)
 def card_names() -> dict[str, str]:
+    """Card id -> display name, loaded once per session."""
     return data.load_card_names()
 
 
@@ -297,7 +299,7 @@ def _start_match() -> bool:
         return False
     (ROOT / "logs").mkdir(exist_ok=True)
     # The child inherits the file descriptor, so the parent can close its handle right away.
-    with open(ROOT / "logs" / "launcher.log", "a") as log:
+    with (ROOT / "logs" / "launcher.log").open("a") as log:
         cmd = [sys.executable, "-u", "-m", "live.launcher"]
         # This interpreter running the repo's own launcher module; nothing from the page is passed in.
         proc = subprocess.Popen(cmd, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)  # noqa: S603
@@ -376,6 +378,7 @@ def render_live_view(paused: bool = False) -> None:
 
 
 def render_live_decision(state: dict, names: dict[str, str]) -> None:
+    """Headline metrics of the agent's latest live decision."""
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Mode", str(state.get("mode", "?")) + (" (paused)" if state.get("paused") else ""))
     m2.metric("Loop time", f"{state.get('latency_ms', {}).get('total', 0):.0f} ms")
@@ -418,6 +421,7 @@ def render_live_decision(state: dict, names: dict[str, str]) -> None:
 
 
 def render_live_map(state: dict, names: dict[str, str], stream: str | None, pid: str) -> None:
+    """Live screen next to the placement heatmap for the card being considered."""
     tile_probs = state.get("tile_probs")
     label = data.card_name(state.get("tile_card"), names)
     st.subheader(f"Where it would place {label}" if tile_probs is not None else "Placement map", anchor=False)
@@ -455,6 +459,7 @@ def render_live_map(state: dict, names: dict[str, str], stream: str | None, pid:
 
 
 def render_live_log(live: list[dict]) -> None:
+    """Latency chart and recent decisions of the live play loop."""
     st.header("Live play log")
     ldf = data.latency_frame(live)
     if ldf.empty:
@@ -504,6 +509,7 @@ def render_live_sections(paused: bool) -> None:
 
 # --------------------------------------------------------------------------- page
 def main() -> None:
+    """Render the whole dashboard page."""
     st.title("CR Agent: a Clash Royale agent trained from random weights")
     st.caption(
         "847,619-parameter Transformer policy. Random init, then imitation of the simulator's bot, "

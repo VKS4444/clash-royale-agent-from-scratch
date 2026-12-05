@@ -1,5 +1,6 @@
 """Phone access and the match launcher with adb faked out: parsing, error handling, the tap shell,
-capture fallbacks, and each launcher screen handler. No phone, no adb binary needed."""
+capture fallbacks, and each launcher screen handler. No phone, no adb binary needed.
+"""
 
 from __future__ import annotations
 
@@ -105,7 +106,8 @@ def test_tapper_sends_only_bounded_integer_taps(monkeypatch):
     with pytest.raises(ValueError):
         t.tap(-5, 10)
     t.close()
-    assert shell.lines == ["input tap 100 2000\n", "exit\n"] and shell.waited
+    assert shell.lines == ["input tap 100 2000\n", "exit\n"]
+    assert shell.waited
 
 
 def test_tapper_kills_a_shell_that_is_already_gone(monkeypatch):
@@ -120,7 +122,8 @@ def test_capture_falls_back_to_screencap(monkeypatch):
     assert isinstance(device.open_capture("emulator-5554"), device.ScreencapCapture)
 
     def broken(serial):
-        raise RuntimeError("no frames")
+        msg = "no frames"
+        raise RuntimeError(msg)
 
     monkeypatch.setattr(device.shutil, "which", lambda name: "/usr/bin/scrcpy")
     monkeypatch.setattr(device, "ScrcpyCapture", broken)
@@ -132,7 +135,9 @@ def test_status_is_written_atomically(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "STATUS", tmp_path / "runs" / "launcher_status.json")
     launcher.status("menu", "pressing OK")
     st = json.loads(launcher.STATUS.read_text())
-    assert st["state"] == "menu" and st["msg"] == "pressing OK" and st["ts"] > 0
+    assert st["state"] == "menu"
+    assert st["msg"] == "pressing OK"
+    assert st["ts"] > 0
 
 
 def test_matcher_finds_a_template_in_its_region(tmp_path, monkeypatch):
@@ -143,10 +148,13 @@ def test_matcher_finds_a_template_in_its_region(tmp_path, monkeypatch):
     m = launcher.Matcher({"templates": {"ok_button": [100, 200, 160, 240]}, "frame_size": [1080, 2460]})
     img = FRAME.copy()
     img[200:240, 100:160] = tpl
-    assert m.has(img, "ok_button") and not m.has(FRAME, "ok_button")
+    assert m.has(img, "ok_button")
+    assert not m.has(FRAME, "ok_button")
     score, xy = m.locate(img, "ok_button", [0, 0, 1080, 1000])
-    assert score > 0.99 and xy == (130, 220)
-    assert m.score(img, "missing") == 0.0 and m.locate(img, "missing", [0, 0, 10, 10]) == (0.0, None)
+    assert score > 0.99
+    assert xy == (130, 220)
+    assert m.score(img, "missing") == 0.0
+    assert m.locate(img, "missing", [0, 0, 10, 10]) == (0.0, None)
 
 
 def test_agent_checkpoint_falls_back_to_imitation():
@@ -169,7 +177,9 @@ def test_start_agent_builds_a_validated_command(tmp_path, monkeypatch):
     monkeypatch.setattr(launcher, "ROOT", tmp_path)
     ckpt = launcher.start_agent({"deck": "auto", "reserve": 2}, "emulator-5554", dry_run=True)
     assert ckpt == launcher.DEFAULT_CKPT
-    assert seen["cmd"][-1] == "--dry-run" and "--serial" in seen["cmd"] and "2" in seen["cmd"]
+    assert seen["cmd"][-1] == "--dry-run"
+    assert "--serial" in seen["cmd"]
+    assert "2" in seen["cmd"]
     assert (tmp_path / "live.pid").read_text() == "4242"
 
 
@@ -192,7 +202,8 @@ class FakeCap:
     def grab(self):
         if self.fail_first:
             self.fail_first -= 1
-            raise RuntimeError("screen off")
+            msg = "screen off"
+            raise RuntimeError(msg)
         return FRAME
 
 
@@ -234,7 +245,8 @@ def taps_of(lch: launcher.Launcher, name: str) -> int:
 def test_recognised_screens_press_only_their_button(lnch, visible, button):
     lch = lnch(visible)
     assert lch.step(FRAME) is None
-    assert taps_of(lch, button) == 1 and taps_of(lch, "battle_button") == 0
+    assert taps_of(lch, button) == 1
+    assert taps_of(lch, "battle_button") == 0
 
 
 def test_unlocked_training_camp_is_pressed_where_it_was_found(lnch):
@@ -246,7 +258,8 @@ def test_unlocked_training_camp_is_pressed_where_it_was_found(lnch):
 def test_menu_retry_then_gives_up_without_pressing_battle(lnch):
     lch = lnch({"home_nav"})
     codes = [lch.step(FRAME) for _ in range(12)]
-    assert 2 in codes and taps_of(lch, "battle_button") == 0
+    assert 2 in codes
+    assert taps_of(lch, "battle_button") == 0
     assert ("shell", "input", "keyevent", "KEYCODE_BACK") in lch.calls
 
 
@@ -261,7 +274,9 @@ def test_run_waits_through_capture_errors_then_times_out(lnch):
     lch = lnch(cap=FakeCap(fail_first=2))
     assert lch.run() == 1
     states = [c[1] for c in lch.calls if c[0] == "status"]
-    assert states[0] == "opening" and "waiting" in states and states[-1] == "error"
+    assert states[0] == "opening"
+    assert "waiting" in states
+    assert states[-1] == "error"
     assert ("shell", "am", "start", "-n", lch.cfg["activity"]) in lch.calls
 
 
@@ -281,10 +296,12 @@ def test_main_leaves_a_running_launcher_alone(monkeypatch, tmp_path):
 
 def test_main_reports_a_broken_config(monkeypatch, tmp_path):
     def bad():
-        raise SystemExit("config/launcher.json: invalid activity")
+        msg = "config/launcher.json: invalid activity"
+        raise SystemExit(msg)
 
     reported = []
     monkeypatch.setattr(launcher, "load_config", bad)
     monkeypatch.setattr(launcher, "status", lambda state, msg: reported.append(state))
     monkeypatch.setattr("sys.argv", ["launcher"])
-    assert launcher.main() == 1 and reported == ["error"]
+    assert launcher.main() == 1
+    assert reported == ["error"]

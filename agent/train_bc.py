@@ -118,7 +118,8 @@ def _keep_wait(value: str) -> float:
     """argparse type for --keep-wait: in (0, 1], because kept wait steps are re-weighted by 1/keep_wait."""
     x = positive_float(value)
     if x > 1:
-        raise argparse.ArgumentTypeError(f"must be in (0, 1], got {value}")
+        msg = f"must be in (0, 1], got {value}"
+        raise argparse.ArgumentTypeError(msg)
     return x
 
 
@@ -228,7 +229,8 @@ def main() -> None:
     opt = torch.optim.AdamW(policy.parameters(), lr=a.lr, weight_decay=0.01)
     steps_per_epoch = len(tr_idx) // a.batch
     if steps_per_epoch < 1:
-        raise SystemExit(f"only {len(tr_idx)} training samples: fewer than one --batch of {a.batch}")
+        msg = f"only {len(tr_idx)} training samples: fewer than one --batch of {a.batch}"
+        raise SystemExit(msg)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, a.lr, total_steps=a.epochs * steps_per_epoch, pct_start=0.05)
 
     ev = evaluate(policy, a.eval_games, workers=a.workers)

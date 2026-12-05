@@ -38,7 +38,8 @@ def test_draw_intent_marks_card_and_tile_for_a_play():
 
 def test_draw_intent_for_wait_only_writes_the_status_line():
     out = play.draw_intent(blank(), CAL, 0, np.array([1.0, 0, 0, 0, 0]), None, 0.0, 9.0, dry=False)
-    assert out[-60:].any() and not out[:-60].any()
+    assert out[-60:].any()
+    assert not out[:-60].any()
 
 
 def test_render_map_dimensions_and_highlight():
@@ -61,7 +62,8 @@ def test_publish_writes_frame_and_state_atomically(tmp_path, monkeypatch):
 
 def test_build_arg_parser_and_log_row():
     args = play._build_arg_parser().parse_args(["--ckpt", "checkpoints/bc/final.pt", "--dry-run"])
-    assert args.dry_run and args.ckpt == "checkpoints/bc/final.pt"
+    assert args.dry_run
+    assert args.ckpt == "checkpoints/bc/final.pt"
     row = play._build_log_row(
         {"time": 12.345, "elixir": 6.0, "hand": ["knight", "archers", "giant", "arrows"], "units": []},
         action=1 + 0 * play.TILES + 20 * play.COLS + 4,
@@ -77,7 +79,9 @@ def test_build_arg_parser_and_log_row():
         scr={"hud": True, "arena": True, "dialog": False},
         timings=(0.0, 0.005, 0.01, 0.015, 0.02),
     )
-    assert row["tile"] == [4, 20] and row["screen"] == "battle" and row["p_play"] == pytest.approx(0.8)
+    assert row["tile"] == [4, 20]
+    assert row["screen"] == "battle"
+    assert row["p_play"] == pytest.approx(0.8)
 
 
 def test_commit_action_guards():
@@ -87,9 +91,12 @@ def test_commit_action_guards():
     p = {"elixir": 5.0, "hand": ["knight", "archers", "giant", "arrows"], "units": []}
     action = 1 + 0 * play.TILES + 20 * play.COLS + 4
     tapped, skip, card, _, _ = play._commit_action(action, p, args, False, 0.0, None, CAL, None)
-    assert not tapped and card == "knight" and "reserve" in skip
+    assert not tapped
+    assert card == "knight"
+    assert "reserve" in skip
     tapped2, skip2, _, _, _ = play._commit_action(0, p, args, False, 0.0, None, CAL, None)
-    assert not tapped2 and skip2 is None
+    assert not tapped2
+    assert skip2 is None
 
 
 @pytest.mark.parametrize(("phone_card", "trained_card"), sorted(play.HAND_ALIAS.items()))

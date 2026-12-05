@@ -8,7 +8,7 @@ import tomllib
 import pytest
 import torch
 
-import agent.common as common
+from agent import common
 from agent.common import CheckpointError, load_checkpoint, load_policy, resolve_checkpoint_path, save_ckpt
 from agent.model import Policy
 from dashboard.data import safe_stream_url

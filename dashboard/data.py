@@ -92,7 +92,7 @@ TEACHER_WIN = 0.445  # mirrored built-in bot vs bot, same deck, 200 games (sim/b
 def read_jsonl(path: Path) -> list[dict[str, Any]]:
     """Rows of a JSON-lines file; malformed lines (e.g. a half-written last line) are skipped."""
     try:
-        with open(path, "rb") as f:
+        with path.open("rb") as f:
             size = f.seek(0, os.SEEK_END)
             f.seek(max(0, size - MAX_JSONL_BYTES))
             blob = f.read(MAX_JSONL_BYTES)
@@ -132,6 +132,7 @@ def load_card_names(path: Path = CARDS) -> dict[str, str]:
 
 
 def card_name(card: str | None, names: dict[str, str]) -> str:
+    """Display name of a card id, or 'unknown'."""
     return names.get(card, card) if card else "unknown"
 
 
@@ -174,7 +175,8 @@ def heatmap_frame(heat: list[list[int]] | np.ndarray) -> pd.DataFrame:
     """Long-form (col, row, count, share) table from a [32][18] placement-count grid."""
     grid = np.asarray(heat, dtype=np.int64)
     if grid.shape != (ROWS, COLS):
-        raise ValueError(f"heatmap must be {ROWS}x{COLS}, got {grid.shape}")
+        msg = f"heatmap must be {ROWS}x{COLS}, got {grid.shape}"
+        raise ValueError(msg)
     hm = pd.DataFrame(
         [(c, r, int(grid[r, c])) for r in range(ROWS) for c in range(COLS)], columns=["col", "row", "count"]
     )

@@ -34,8 +34,9 @@ BC, PPO = "checkpoints/bc/final.pt", "checkpoints/ppo/final.pt"
 
 
 def sha256(path: Path) -> str:
+    """SHA-256 of a file, read in 1 MiB blocks."""
     h = hashlib.sha256()
-    with open(path, "rb") as f:
+    with path.open("rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
     return h.hexdigest()
@@ -65,12 +66,14 @@ def quick_eval(label: str, policy: Policy) -> None:
 
 
 def section_model(dev: torch.device) -> None:
+    """Print the freshly built model's parameter count."""
     print("=== 1. The model, freshly built by our code (agent/model.py) ===")
     print(f"torch {torch.__version__}, device {dev}")
     print(f"Policy() parameters: {param_count(Policy()):,}")
 
 
 def section_hashes() -> None:
+    """Check the shipped checkpoints against the manifest's hashes."""
     print("\n=== 2. File hashes of the shipped checkpoints (SHA-256) ===")
     manifest = json.loads((ROOT / "training_evidence/manifest.json").read_text())
     known = {e["path"]: e["sha256"] for e in manifest["checkpoints"]}
@@ -126,6 +129,7 @@ def random_moves_win_rate() -> int:
 
 
 def section_quick_games(dev: torch.device) -> None:
+    """Play a few quick games per checkpoint against the simulator's bot."""
     print(
         f"\n=== 4. QUICK checks: {GAMES} games each vs the simulator's built-in bot, same deck, {WORKERS} workers ==="
     )
@@ -142,6 +146,7 @@ def section_quick_games(dev: torch.device) -> None:
 
 
 def section_headline() -> None:
+    """Print the 1,000-game headline results."""
     print("\n=== 5. The real result: 1,000 games per number (runs/final_eval.json, logs/final_eval.log) ===")
     fe = json.loads((ROOT / "runs/final_eval.json").read_text())
     for k in ("bc_epoch4|default", "ppo_final|default", "bc_epoch4|random", "ppo_final|random"):

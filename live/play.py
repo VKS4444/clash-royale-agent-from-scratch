@@ -65,17 +65,18 @@ def publish(view: np.ndarray, state: dict) -> None:
     sc = min(1.0, VIEW_MAX_H / view.shape[0])
     tmp = LIVE_FRAME.with_suffix(".tmp.jpg")
     cv2.imwrite(str(tmp), cv2.resize(view, None, fx=sc, fy=sc), [cv2.IMWRITE_JPEG_QUALITY, 80])
-    os.replace(tmp, LIVE_FRAME)
+    tmp.replace(LIVE_FRAME)
     tmp = LIVE_STATE.with_suffix(".tmp.json")
     tmp.write_text(json.dumps(state))
-    os.replace(tmp, LIVE_STATE)
+    tmp.replace(LIVE_STATE)
 
 
 def _elixir(value: str) -> float:
     """argparse type for --reserve: an elixir amount in [0, 10]."""
     x = non_negative_float(value)
     if x > 10:
-        raise argparse.ArgumentTypeError(f"elixir must be in [0, 10], got {value}")
+        msg = f"elixir must be in [0, 10], got {value}"
+        raise argparse.ArgumentTypeError(msg)
     return x
 
 
@@ -300,6 +301,7 @@ class LiveSession:
     """The capture -> perceive -> policy -> tap loop, one method per stage."""
 
     def __init__(self, a: argparse.Namespace) -> None:
+        """Hold the parsed options; devices and the policy are opened in run()."""
         self.a = a
         self.cap: Capture | None = None
         self.tapper: Tapper | None = None
@@ -334,11 +336,12 @@ class LiveSession:
         """Loop until q, the stop file (runs/live.stop), or Ctrl-C."""
         LIVE_LOG.parent.mkdir(exist_ok=True)
         if not acquire_pidfile(LIVE_PID):
-            raise SystemExit("another live agent is already running (runs/live.pid); stop it first")
+            msg = "another live agent is already running (runs/live.pid); stop it first"
+            raise SystemExit(msg)
         LIVE_STOP.unlink(missing_ok=True)
         mode = "DRY-RUN" if self.a.dry_run else "LIVE"
         print(f"policy {self.a.ckpt} ({self.meta}), capture={self.cap.name}, mode={mode}; press c at battle start")
-        with open(LIVE_LOG, "a") as logf:
+        with LIVE_LOG.open("a") as logf:
             while not self._stop_requested():
                 self._wait_for_new_frame()
                 fr = self.step()

@@ -45,7 +45,8 @@ SPLITS = {"validation": EVAL_SEED0, "test": TEST_SEED0}
 def vs_scripted_enemy(policy: Policy, kind: str, n_games: int, workers: int, seed0: int) -> dict[str, Any]:
     """Play n_games against a scripted enemy: "random" (random legal moves) or "idle" (always waits)."""
     if kind not in ("random", "idle"):
-        raise ValueError(f"unknown scripted enemy {kind!r}")
+        msg = f"unknown scripted enemy {kind!r}"
+        raise ValueError(msg)
     dev = next(policy.parameters()).device
     rng = np.random.default_rng(seed0)
     results: list[dict[str, Any] | None] = [None] * n_games
@@ -67,7 +68,8 @@ def _opponent_list(value: str) -> list[str]:
     names = [v for v in value.split(",") if v]
     unknown = sorted(set(names) - set(OPPONENTS))
     if not names or unknown:
-        raise argparse.ArgumentTypeError(f"unknown opponents {unknown}; choose from {OPPONENTS}")
+        msg = f"unknown opponents {unknown}; choose from {OPPONENTS}"
+        raise argparse.ArgumentTypeError(msg)
     return names
 
 

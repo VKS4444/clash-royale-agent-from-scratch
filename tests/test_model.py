@@ -83,7 +83,8 @@ def test_split_obs_and_mask_shapes():
     assert parts["ent_type"].shape == (3, 64)
     assert parts["hand"].tolist()[0] == [1, 2, 3, 4]
     gate, tiles = split_mask(mask)
-    assert gate.shape == (3, 1 + SLOTS) and tiles.shape == (3, SLOTS, TILES)
+    assert gate.shape == (3, 1 + SLOTS)
+    assert tiles.shape == (3, SLOTS, TILES)
     assert gate.all()
 
 
@@ -91,7 +92,9 @@ def test_act_only_returns_legal_actions(policy):
     obs, mask = make_batch(64, legal_slots=(1, 3))
     torch.manual_seed(0)
     actions, probs, conf = policy.act(obs, mask)
-    assert actions.shape == (64,) and probs.shape == (64, 1 + SLOTS) and conf.shape == (64,)
+    assert actions.shape == (64,)
+    assert probs.shape == (64, 1 + SLOTS)
+    assert conf.shape == (64,)
     assert mask[torch.arange(64), actions].all()
     played_slots = {(int(a) - 1) // TILES for a in actions if a > 0}
     assert played_slots <= {1, 3}
@@ -127,11 +130,13 @@ def test_evaluate_scores_actions_consistently_with_act(policy):
     actions, _, _ = policy.act(obs, mask)
     logp, entropy, value, _lq, lt, play = policy.evaluate(obs, mask, actions)
     assert logp.shape == entropy.shape == value.shape == (32,)
-    assert torch.isfinite(logp).all() and (logp <= 1e-5).all()
+    assert torch.isfinite(logp).all()
+    assert (logp <= 1e-5).all()
     assert (entropy >= -1e-5).all()
     assert torch.equal(play, actions > 0)
     if play.any():
-        assert lt is not None and lt.shape == (int(play.sum()), TILES)
+        assert lt is not None
+        assert lt.shape == (int(play.sum()), TILES)
 
 
 def test_single_decision_latency_on_cpu(policy):

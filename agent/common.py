@@ -49,29 +49,35 @@ class CheckpointError(ValueError):
 def run_name(value: str) -> str:
     """argparse type for --run: a plain folder name, so checkpoints cannot be written outside checkpoints/."""
     if not RUN_NAME_RE.fullmatch(value):
-        raise argparse.ArgumentTypeError(f"run name must match {RUN_NAME_RE.pattern} (letters, digits, - and _)")
+        msg = f"run name must match {RUN_NAME_RE.pattern} (letters, digits, - and _)"
+        raise argparse.ArgumentTypeError(msg)
     return value
 
 
 def _parse_int(value: str) -> int:
+    """Parse an argparse value as an int, with a clear error message."""
     try:
         return int(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected an integer, got {value!r}") from exc
+        msg = f"expected an integer, got {value!r}"
+        raise argparse.ArgumentTypeError(msg) from exc
 
 
 def _parse_float(value: str) -> float:
+    """Parse an argparse value as a float, with a clear error message."""
     try:
         return float(value)
     except ValueError as exc:
-        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from exc
+        msg = f"expected a number, got {value!r}"
+        raise argparse.ArgumentTypeError(msg) from exc
 
 
 def positive_int(value: str) -> int:
     """argparse type: an integer >= 1."""
     n = _parse_int(value)
     if n < 1:
-        raise argparse.ArgumentTypeError(f"must be >= 1, got {n}")
+        msg = f"must be >= 1, got {n}"
+        raise argparse.ArgumentTypeError(msg)
     return n
 
 
@@ -79,7 +85,8 @@ def non_negative_int(value: str) -> int:
     """argparse type: an integer >= 0."""
     n = _parse_int(value)
     if n < 0:
-        raise argparse.ArgumentTypeError(f"must be >= 0, got {n}")
+        msg = f"must be >= 0, got {n}"
+        raise argparse.ArgumentTypeError(msg)
     return n
 
 
@@ -87,7 +94,8 @@ def non_negative_float(value: str) -> float:
     """argparse type: a finite number >= 0."""
     x = _parse_float(value)
     if not math.isfinite(x) or x < 0:
-        raise argparse.ArgumentTypeError(f"must be a finite number >= 0, got {value}")
+        msg = f"must be a finite number >= 0, got {value}"
+        raise argparse.ArgumentTypeError(msg)
     return x
 
 
@@ -95,7 +103,8 @@ def positive_float(value: str) -> float:
     """argparse type: a finite number > 0."""
     x = _parse_float(value)
     if not math.isfinite(x) or x <= 0:
-        raise argparse.ArgumentTypeError(f"must be a finite number > 0, got {value}")
+        msg = f"must be a finite number > 0, got {value}"
+        raise argparse.ArgumentTypeError(msg)
     return x
 
 
@@ -103,14 +112,16 @@ def fraction(value: str) -> float:
     """argparse type: a finite number in [0, 1]."""
     x = _parse_float(value)
     if not 0.0 <= x <= 1.0:  # also false for NaN
-        raise argparse.ArgumentTypeError(f"must be in [0, 1], got {value}")
+        msg = f"must be in [0, 1], got {value}"
+        raise argparse.ArgumentTypeError(msg)
     return x
 
 
 def json_out_name(value: str) -> str:
     """argparse type for result files: a plain *.json file name (they are always written under runs/)."""
     if Path(value).name != value or not value.endswith(".json") or value.startswith("."):
-        raise argparse.ArgumentTypeError("must be a plain .json file name; results are always written under runs/")
+        msg = "must be a plain .json file name; results are always written under runs/"
+        raise argparse.ArgumentTypeError(msg)
     return value
 
 
@@ -118,7 +129,8 @@ def run_dir(run: str) -> Path:
     """checkpoints/<run>, refusing names that would resolve outside checkpoints/."""
     path = CKPT / run_name(run)
     if not path.resolve().is_relative_to(CKPT.resolve()):  # e.g. checkpoints/<run> is a symlink elsewhere
-        raise CheckpointError(f"run directory escapes {CKPT}: {run}")
+        msg = f"run directory escapes {CKPT}: {run}"
+        raise CheckpointError(msg)
     return path
 
 
@@ -126,7 +138,7 @@ def log_metrics(row: dict[str, Any]) -> None:
     """Append one JSON row (with a timestamp) to runs/metrics.jsonl."""
     RUNS.mkdir(exist_ok=True)
     row = {"ts": time.time(), **row}
-    with open(METRICS, "a") as f:
+    with METRICS.open("a") as f:
         f.write(json.dumps(row) + "\n")
 
 
@@ -142,11 +154,14 @@ def resolve_checkpoint_path(path: str | Path, root: Path | None = None) -> Path:
     p = Path(path)
     p = (p if p.is_absolute() else root / p).resolve()
     if p.suffix != CHECKPOINT_SUFFIX:
-        raise CheckpointError(f"checkpoint must be a {CHECKPOINT_SUFFIX} file: {p.name}")
+        msg = f"checkpoint must be a {CHECKPOINT_SUFFIX} file: {p.name}"
+        raise CheckpointError(msg)
     if not p.is_relative_to(root.resolve()):
-        raise CheckpointError(f"checkpoint must be inside the repository ({root}): {p}")
+        msg = f"checkpoint must be inside the repository ({root}): {p}"
+        raise CheckpointError(msg)
     if not p.is_file():
-        raise CheckpointError(f"checkpoint not found: {p}")
+        msg = f"checkpoint not found: {p}"
+        raise CheckpointError(msg)
     return p
 
 
@@ -161,27 +176,33 @@ def validate_config(config: object, name: str = "checkpoint") -> dict[str, Any]:
     from agent.model import DEFAULT_CONFIG, PARAM_LIMIT, Policy, param_count
 
     if not isinstance(config, dict):
-        raise CheckpointError(f"{name}: config must be a dict, got {type(config).__name__}")
+        msg = f"{name}: config must be a dict, got {type(config).__name__}"
+        raise CheckpointError(msg)
     unknown = sorted(str(k) for k in set(config) - ALLOWED_CONFIG_KEYS)
     if unknown:
-        raise CheckpointError(f"{name}: unexpected config keys {unknown}")
+        msg = f"{name}: unexpected config keys {unknown}"
+        raise CheckpointError(msg)
     for key, (lo, hi) in CONFIG_INT_BOUNDS.items():
         if key not in config:
             continue
         value = config[key]
         if isinstance(value, bool) or not isinstance(value, int) or not lo <= value <= hi:
-            raise CheckpointError(f"{name}: config[{key!r}] must be an int in [{lo}, {hi}], got {value!r}")
+            msg = f"{name}: config[{key!r}] must be an int in [{lo}, {hi}], got {value!r}"
+            raise CheckpointError(msg)
     if "dropout" in config:
         dropout = config["dropout"]
         if isinstance(dropout, bool) or not isinstance(dropout, (int, float)) or not 0 <= dropout < 1:
-            raise CheckpointError(f"{name}: config['dropout'] must be a number in [0, 1), got {dropout!r}")
+            msg = f"{name}: config['dropout'] must be a number in [0, 1), got {dropout!r}"
+            raise CheckpointError(msg)
     d, heads = config.get("d", DEFAULT_CONFIG["d"]), config.get("heads", DEFAULT_CONFIG["heads"])
     if d % heads:
-        raise CheckpointError(f"{name}: config 'd' ({d}) must be divisible by 'heads' ({heads})")
+        msg = f"{name}: config 'd' ({d}) must be divisible by 'heads' ({heads})"
+        raise CheckpointError(msg)
     with torch.device("meta"):
         n_params = param_count(Policy(**config))
     if n_params >= PARAM_LIMIT:
-        raise CheckpointError(f"{name}: config describes {n_params:,} parameters (limit {PARAM_LIMIT:,})")
+        msg = f"{name}: config describes {n_params:,} parameters (limit {PARAM_LIMIT:,})"
+        raise CheckpointError(msg)
     return dict(config)
 
 
@@ -196,14 +217,18 @@ def load_checkpoint(path: str | Path) -> dict[str, Any]:
     p = resolve_checkpoint_path(path)
     size = p.stat().st_size
     if size > MAX_CHECKPOINT_BYTES:
-        raise CheckpointError(f"{p.name}: {size:,} bytes is over the {MAX_CHECKPOINT_BYTES:,}-byte limit")
+        msg = f"{p.name}: {size:,} bytes is over the {MAX_CHECKPOINT_BYTES:,}-byte limit"
+        raise CheckpointError(msg)
     ck = torch.load(p, map_location="cpu", weights_only=True)
     if not isinstance(ck, dict) or not isinstance(ck.get("model"), dict):
-        raise CheckpointError(f"{p.name}: expected a dict with a 'model' state dict")
+        msg = f"{p.name}: expected a dict with a 'model' state dict"
+        raise CheckpointError(msg)
     if not all(isinstance(k, str) and isinstance(v, torch.Tensor) for k, v in ck["model"].items()):
-        raise CheckpointError(f"{p.name}: 'model' must map parameter names to tensors")
+        msg = f"{p.name}: 'model' must map parameter names to tensors"
+        raise CheckpointError(msg)
     if not isinstance(ck.get("meta", {}), dict):
-        raise CheckpointError(f"{p.name}: 'meta' must be a dict")
+        msg = f"{p.name}: 'meta' must be a dict"
+        raise CheckpointError(msg)
     ck["config"] = validate_config(ck.get("config", {}), p.name)
     return ck
 
@@ -218,7 +243,8 @@ def load_policy(path: str | Path, dev: torch.device | None = None) -> tuple[Poli
     try:
         p.load_state_dict(ck["model"])
     except RuntimeError as e:  # missing / unexpected / wrongly shaped tensors
-        raise CheckpointError(f"{Path(path).name}: weights do not match the model ({str(e).splitlines()[0]})") from e
+        msg = f"{Path(path).name}: weights do not match the model ({str(e).splitlines()[0]})"
+        raise CheckpointError(msg) from e
     return p.to(dev).eval(), ck.get("meta", {})
 
 
@@ -237,7 +263,8 @@ def summarize_results(results: list[dict[str, Any]]) -> dict[str, float]:
     """Win/loss/draw rates and mean crowns from a list of finished-game infos."""
     n = len(results)
     if n == 0:
-        raise ValueError("no finished games to summarize")
+        msg = "no finished games to summarize"
+        raise ValueError(msg)
     wins = sum(r["winner"] == "player" for r in results)
     losses = sum(r["winner"] == "enemy" for r in results)
     return {
