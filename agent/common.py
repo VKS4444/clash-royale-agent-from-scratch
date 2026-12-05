@@ -53,12 +53,23 @@ def run_name(value: str) -> str:
     return value
 
 
+def _parse_int(value: str) -> int:
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected an integer, got {value!r}") from exc
+
+
+def _parse_float(value: str) -> float:
+    try:
+        return float(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from exc
+
+
 def positive_int(value: str) -> int:
     """argparse type: an integer >= 1."""
-    try:
-        n = int(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"expected an integer, got {value!r}") from e
+    n = _parse_int(value)
     if n < 1:
         raise argparse.ArgumentTypeError(f"must be >= 1, got {n}")
     return n
@@ -66,10 +77,7 @@ def positive_int(value: str) -> int:
 
 def non_negative_int(value: str) -> int:
     """argparse type: an integer >= 0."""
-    try:
-        n = int(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"expected an integer, got {value!r}") from e
+    n = _parse_int(value)
     if n < 0:
         raise argparse.ArgumentTypeError(f"must be >= 0, got {n}")
     return n
@@ -77,10 +85,7 @@ def non_negative_int(value: str) -> int:
 
 def non_negative_float(value: str) -> float:
     """argparse type: a finite number >= 0."""
-    try:
-        x = float(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from e
+    x = _parse_float(value)
     if not math.isfinite(x) or x < 0:
         raise argparse.ArgumentTypeError(f"must be a finite number >= 0, got {value}")
     return x
@@ -88,10 +93,7 @@ def non_negative_float(value: str) -> float:
 
 def positive_float(value: str) -> float:
     """argparse type: a finite number > 0."""
-    try:
-        x = float(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from e
+    x = _parse_float(value)
     if not math.isfinite(x) or x <= 0:
         raise argparse.ArgumentTypeError(f"must be a finite number > 0, got {value}")
     return x
@@ -99,10 +101,7 @@ def positive_float(value: str) -> float:
 
 def fraction(value: str) -> float:
     """argparse type: a finite number in [0, 1]."""
-    try:
-        x = float(value)
-    except ValueError as e:
-        raise argparse.ArgumentTypeError(f"expected a number, got {value!r}") from e
+    x = _parse_float(value)
     if not 0.0 <= x <= 1.0:  # also false for NaN
         raise argparse.ArgumentTypeError(f"must be in [0, 1], got {value}")
     return x
@@ -195,8 +194,9 @@ def load_checkpoint(path: str | Path) -> dict[str, Any]:
     (validate_config) before it is passed to the model constructor.
     """
     p = resolve_checkpoint_path(path)
-    if p.stat().st_size > MAX_CHECKPOINT_BYTES:
-        raise CheckpointError(f"{p.name}: {p.stat().st_size:,} bytes is over the {MAX_CHECKPOINT_BYTES:,}-byte limit")
+    size = p.stat().st_size
+    if size > MAX_CHECKPOINT_BYTES:
+        raise CheckpointError(f"{p.name}: {size:,} bytes is over the {MAX_CHECKPOINT_BYTES:,}-byte limit")
     ck = torch.load(p, map_location="cpu", weights_only=True)
     if not isinstance(ck, dict) or not isinstance(ck.get("model"), dict):
         raise CheckpointError(f"{p.name}: expected a dict with a 'model' state dict")
